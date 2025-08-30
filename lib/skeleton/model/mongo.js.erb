@@ -1,0 +1,6 @@
+const mongoose = require('mongoose');
+
+const Schema = new mongoose.Schema(<%= schema %>);
+
+const <%= name.capitalize %> = mongoose.model('<%= name %>', Schema);
+module.exports = <%= name.capitalize %>;

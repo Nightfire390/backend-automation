@@ -1,0 +1,152 @@
+const express = require("express");
+const router = express.Router();<% if type == 'auth' %>
+const bcrypt = require("bcrypt");<% end %>
+const User = require("../model/userSchema");
+const transporter = require('../service/e-mail');
+
+function otpGenerate(email){
+    const otp = Math.floor(100000+Math.random()*900000);
+    var mailOptions = {
+        from: process.env.MAIL_ID,
+        to: email,
+        subject: "User signed up",
+        html: "RECEIVED A SIGN UP\nOTP: " + otp.toString()
+    }
+    transporter.sendMail(mailOptions, function (err, success) {
+        if (err) {
+            console.log(err)
+        } else {
+            console.log("Email sent succesfully")
+        }
+    });
+    
+    return {val: otp, timeStamp: Date.now + 180000}
+}
+
+router.post(<% if type == 'auth' %>'/signup'<% else %>'/'<% end %>, (req, res, next) => {
+    const {<% fields.each_with_index do |field, index| %><% if index != fields.length-1%><%= field %>, <% else %><%= field %><% end %><% end %>} = req.body;
+    let errors = [];
+    if (<% fields.each_with_index do |field, index| %><% if index != fields.length-1%>!<%= field %> || typeof <%= field %> != 'string' || <% else %> !<%= field %> || typeof <%= field %> != 'string'<% end %><% end %>) {
+        return res.json({ msg: 'Please enter all fields' });
+    }
+    const email_verify = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/.exec(email);
+    if(!email_verify){
+        return res.json({'status':'failed'});
+    }
+    User.find({ email: email_verify[0] })
+        .exec()
+        .then(user => {
+            if (user.length >= 1) {
+                return res.status(409).json({
+                    message: "Mail exists"
+                });
+            } else {<% if  type == 'auth' %>
+                bcrypt.hash(password, 16, (err, hash) => {
+                    if (err) {
+                        return res.status(500).json({
+                            error: err
+                        });
+                    } else {                 
+                        req.session.user = {<% fields.each_with_index do |field, index| %><% if field == 'password' %>password: hash<% else %><%= field %><% end %><% if index != fields.length-1%>, <% end %><% end %>};
+                        req.session.otp = otpGenerate(email);
+                        res.status(201).json({'status': 'success'});
+                    }
+                });<% elsif type == 'register' %>
+                req.session.user = {<% fields.each_with_index do |field, index| %><%= field %><% if index != fields.length-1%>, <% end %><% end %>};
+                req.session.otp = otpGenerate();
+                res.status(201).json({'status': 'success'});<% end %>
+            }
+        });
+});
+
+router.post('/verify', async (req, res)=>{
+    try{
+        if(req.session.user){
+            const otp = req.body.otp;
+            if(req.session.otp.timeStamp < Date.now){
+                return res.json({'status':'failed', 'error':'otp expired'});
+            }
+            if(otp == req.session.otp.val){
+                const user = new User(req.session.user);
+                await user.save();
+                <% if type == 'auth' %>
+                delete req.session.user.password;
+                req.session.verified = true;
+                <% elsif type == 'register' %>
+                delete req.session.user;
+                <% end %>
+                delete req.session.otp;
+                res.json({'status':'success'});
+            } else{
+                res.json({'status':'failed', 'error':'wrong otp'});
+            }
+        } else{
+            res.json({'status':'failed'});
+        }
+    } catch(error){
+        console.log(error);
+        res.json({'status':'failed'});
+    }
+});
+
+router.post('/resend-otp', async (req, res)=>{
+    try{
+        if(req.session.user){
+            req.session.otp = otpGenerate(req.session.user.email);
+            res.json({'status':'success'});
+        } else{
+            res.json({'status':'failed'});
+        }
+    } catch(error){
+        console.log(error);
+        res.json({'status':'failed'});
+    }
+});
+<% if type == 'auth' %>
+router.post("/login", (req, res, next) => {
+    try{
+        const {user, password} = req.body;
+        const email_verify = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/.exec(user);
+        <% if fields.include? 'mobile_no' %>const number_verify = /^(\+\d{1,2}\s)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}$/.exec(user);<% end %>
+        if(email_verify <% if fields.include? 'mobile_no' %>|| number_verify<% end %>){
+            User.find(<% if fields.include? 'mobile_no' %>email_verify?{email: email_verify[0]}:{mobile_no: number_verify[0]}<% else %>{email: email_verify[0]}<% end %>)
+                .exec()
+                .then(user => {
+                    if (user.length < 1) {
+                        return res.status(401).json({
+                            message: "Auth failed"
+                        });
+                    }
+                    bcrypt.compare(req.body.password, user[0].password, (err, result) => {
+                        if (err) {
+                            return res.status(401).json({
+                                message: "Auth failed"
+                            });
+                        }
+                        if (result) {
+                            req.session.verified = true;
+                            req.session.user = {<% fields.each_with_index do |field, index| i = 1%><% if field == 'password' %><% i+=1; next %><% else %><%= field %>: user.<%= field %>, <% end %><% end %>};
+                            return res.status(200).json({
+                                message: "Auth successful",
+                            });
+                        }
+                        res.status(401).json({
+                            message: "Auth failed"
+                        });
+                    });
+                })
+                .catch(err => {
+                    console.log(err);
+                    res.status(500).json({
+                    error: err
+                });
+            });
+        } else{
+            res.json({'status':'failed', 'error':'wrong input'});
+        }
+    } catch(error){
+        console.log({'status':'failed', 'error':'internal error'});
+    }
+});
+<% elsif type == 'register' %><% end %>
+module.exports = router;

@@ -1,0 +1,16 @@
+const nodemailer = require('nodemailer');
+
+var transporter = nodemailer.createTransport({
+    <% if smtp_host %>
+      host: process.env.SMTP_HOST,
+      port: process.env.SMTP_PORT,
+    <% else %>
+      service: 'gmail',
+    <% end %>
+    auth: {
+        user: process.env.MAIL_ID,
+        pass: process.env.MAIL_PASS,
+    }
+});
+
+module.exports = transporter;

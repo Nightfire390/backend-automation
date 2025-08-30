@@ -1,0 +1,44 @@
+{
+    "name":"Example",
+    "container":"basic",
+    "description":"An Office management suite for Office",
+    "application":{
+        "template":"",
+        "engine":"nodejs",
+        "database":"mongodb",
+        "functions":["auth"]
+    },
+    "info":{
+        "admin_mail":"admin@example.com",
+        "smtp_host":"smtp.example.net",
+        "smtp_port":567,
+        "mail_id":"support@example.com",
+        "mail_pass":"asdfasd",
+        "db_addr":"mongodb://localhost:27017/example",
+        "port": 8080
+    },
+    "database":{
+        "user":{
+            "firstname":{
+                "type":"String",
+                "required":true
+            },
+            "lastname":{
+                "type":"String",
+                "required":false
+            },
+            "email":{
+                "type":"String",
+                "required":true
+            },
+            "mobile_no":{
+                "type":"String",
+                "required":true
+            },
+            "password":{
+                "type":"String",
+                "required":true
+            }
+        }
+    }   
+}

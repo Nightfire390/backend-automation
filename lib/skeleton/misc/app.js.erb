@@ -1,0 +1,16 @@
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+const app = express();
+require('dotenv').config()
+<% bits.each do |bit| %>
+<%= bit %>
+<% end %>
+app.use(cors());
+app.use(express.json());
+<% routes.each do |route| %>
+app.use('/<%= route %>', require('./route/<%= route %>'));<% end %>
+
+app.listen(process.env.PORT, ()=>{
+  console.log("Server Started at port:", process.env.PORT);
+});
